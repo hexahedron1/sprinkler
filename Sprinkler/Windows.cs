@@ -34,6 +34,7 @@ public static class Windows {
         }
         End();
     }
+    #region Help
     private static string helpSearch = "";
     private static string helpSelected = "Home";
     public static void Help(ref bool open) {
@@ -74,7 +75,7 @@ public static class Windows {
     }
     private static Dictionary<string, Action> HelpPages = new() {
         { "Home", () => {
-            TextWrapped("This window should help you through using Sprinkler for all your Rain World modding needs");
+            TextWrapped("This window should help you through using Sprinkler for all your Rain World modding needs. ^[#0F0]green^[#]");
         } },
         { "Formats/Overview", () => {
             TextWrapped("Sprinkler is built with editing specific file formats in mind, but can edit any plain text file, albeit without any format-specific utilities.");
@@ -118,4 +119,13 @@ public static class Windows {
         PopTextWrapPos();
         EndTooltip();
     }
+    #endregion
+#if DEBUG
+    public static void Debug(ref bool open) {
+        if (Begin("Debug", ref open)) {
+            
+        }
+        End();
+    }
+#endif
 }

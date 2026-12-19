@@ -1,17 +1,15 @@
-﻿using System.Collections.Immutable;
-using System.Numerics;
+﻿using System.Runtime.CompilerServices;
 using Hexa.NET.GLFW;
 using Hexa.NET.ImGui;
 using Hexa.NET.ImGui.Backends.GLFW;
 using Hexa.NET.ImGui.Backends.OpenGL3;
+using Hexa.NET.ImGui.Widgets.Dialogs;
 using Hexa.NET.OpenGL;
 using HexaGen.Runtime;
-using System.Runtime.CompilerServices;
-using Hexa.NET.ImGui.Widgets;
-using Hexa.NET.ImGui.Widgets.Dialogs;
 using Sprinkler;
 using GLFWmonitorPtr = Hexa.NET.GLFW.GLFWmonitorPtr;
 using GLFWwindowPtr = Hexa.NET.GLFW.GLFWwindowPtr;
+using static Hexa.NET.ImGui.ImGui;
 
 NativeCallback<GLFWerrorfun> error;
 unsafe {
@@ -30,8 +28,7 @@ GLFW.WindowHint(GLFW.GLFW_OPENGL_PROFILE, GLFW.GLFW_OPENGL_CORE_PROFILE);  // 3.
 var mon = GLFW.GetPrimaryMonitor();
 float mainScale = ImGuiImplGLFW.GetContentScaleForMonitor(Unsafe.BitCast<GLFWmonitorPtr, Hexa.NET.ImGui.Backends.GLFW.GLFWmonitorPtr>(mon));
 GLFWwindowPtr window = GLFW.CreateWindow((int)(1280 * mainScale), (int)(800 * mainScale), "Sprinkler", null, null);
-if (window.IsNull)
-{
+if (window.IsNull) {
     Console.WriteLine("Failed to create GLFW window.");
     GLFW.Terminate();
     return;
@@ -39,17 +36,17 @@ if (window.IsNull)
 
 GLFW.MakeContextCurrent(window);
 
-var guiContext = ImGui.CreateContext();
-ImGui.SetCurrentContext(guiContext);
+var guiContext = CreateContext();
+SetCurrentContext(guiContext);
 
 // Setup ImGui config.
-var io = ImGui.GetIO();
+var io = GetIO();
 io.ConfigFlags |= ImGuiConfigFlags.NavEnableKeyboard;     // Enable Keyboard Controls
 io.ConfigFlags |= ImGuiConfigFlags.NavEnableGamepad;      // Enable Gamepad Controls
 io.ConfigFlags |= ImGuiConfigFlags.DockingEnable;         // Enable Docking
 
-ImGui.StyleColorsDark();
-var style = ImGui.GetStyle();
+StyleColorsDark();
+var style = GetStyle();
 style.ScaleAllSizes(mainScale);
 style.FontScaleDpi = mainScale;
 io.ConfigDpiScaleFonts = true;
@@ -82,16 +79,23 @@ GL GL = new(new BindingsContext(window));
 // Persistent data
 bool demoW = false;
 bool prefW = false;
-bool filePropertiesW = false;
 bool helpW = false;
+#if DEBUG
+bool debugW = false;
+#endif
 // Main loop
 Exception? lastErr = null;
 bool open = true;
 OpenFileDialog openFileDialog = new OpenFileDialog {
     CurrentFolder = Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
-    OnlyAllowFilteredExtensions = true,
+    OnlyAllowFilteredExtensions = true
 };
 openFileDialog.AllowedExtensions.Add(".txt");
+saveFileDialog = new SaveFileDialog {
+    CurrentFolder = Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+    OnlyAllowFilteredExtensions = true
+};
+saveFileDialog.AllowedExtensions.Add(".txt");
 while (open) {
     // Poll for and process events
     GLFW.PollEvents();
@@ -106,85 +110,104 @@ while (open) {
 
     ImGuiImplOpenGL3.NewFrame();
     ImGuiImplGLFW.NewFrame();
-    ImGui.NewFrame();
+    NewFrame();
     
     // UI code here
     try {
-        if (ImGui.BeginMainMenuBar()) {
-            if (ImGui.BeginMenu("File")) {
-                if (ImGui.BeginMenu("New")) {
+        BeginDisabled(mbox is { Shown: true } || openFileDialog.Shown);
+        if (BeginMainMenuBar()) {
+            if (BeginMenu("File")) {
+                if (BeginMenu("New")) {
                     foreach (var type in Enum.GetValues<OpenFileType>().Where(x => x != OpenFileType.None)) {
-                        if (ImGui.MenuItem(type.ToString())) {
+                        if (MenuItem(type.ToString())) {
                             if (openFiles.Count == 0) filePropertiesW = true;
                             openFiles.Add(new OpenFileInfo(type));
                         }
                     }
-                    ImGui.EndMenu();
+                    EndMenu();
                 }
-                if (ImGui.MenuItem("Open", "Ctrl+O")) {
-                    openFileDialog.Show();
+                if (MenuItem("Open", "Ctrl+O")) {
+                    openFileDialog.Show((_, res) => {
+                        if (res == DialogResult.Ok)
+                            OpenFile(openFileDialog.SelectedFile!);
+                    });
                 }
-                ImGui.BeginDisabled();
-                if (ImGui.BeginMenu("Open recent", false)) {
-                    ImGui.Text("No recent files found");
-                    ImGui.EndMenu();
+                BeginDisabled();
+                if (BeginMenu("Open recent", false)) {
+                    Text("No recent files found");
+                    EndMenu();
                 }
-                ImGui.EndDisabled();
-                if (ImGui.MenuItem("Save", "Ctrl+S"));
-                if (ImGui.MenuItem("Save as...", "Ctrl+Shift+S"));
-                ImGui.Separator();
-                if (ImGui.MenuItem("Preferences...")) prefW = true;
-                if (ImGui.MenuItem("Quit", "Ctrl+C")) GLFW.SetWindowShouldClose(window, 1);
-                ImGui.EndMenu();
+                EndDisabled();
+                BeginDisabled(activeFile?.FInfo == null);
+                if (MenuItem("Save", "Ctrl+S")) activeFile!.Save();
+                EndDisabled();
+                BeginDisabled(activeFile == null);
+                if (MenuItem("Save as...", "Ctrl+Shift+S")) activeFile!.SaveAs();
+                EndDisabled();
+                Separator();
+                if (MenuItem("Preferences...")) prefW = true;
+                if (MenuItem("Quit", "Ctrl+C")) GLFW.SetWindowShouldClose(window, 1);
+                EndMenu();
             }
-            if (ImGui.BeginMenu("Windows")) {
-                if (ImGui.MenuItem("File properties")) filePropertiesW = true;
-                if (ImGui.MenuItem("Help")) helpW = true;
-                ImGui.Separator();
-                if (ImGui.MenuItem("Dear ImGui demo")) demoW = true;
-                ImGui.EndMenu();
+            if (BeginMenu("Windows")) {
+                if (MenuItem("File properties")) filePropertiesW = true;
+                if (MenuItem("Help")) helpW = true;
+                Separator();
+#if DEBUG
+                if (MenuItem("Debug")) debugW = true;
+#endif
+                if (MenuItem("Dear ImGui Demo")) demoW = true;
+                EndMenu();
             }
-            ImGui.EndMainMenuBar();
+            EndMainMenuBar();
         }
-        ImGui.DockSpaceOverViewport();
+        DockspaceID = DockSpaceOverViewport();
         if (prefW) Windows.Preferences(ref prefW);
         int i = 0;
-        foreach (var file in openFiles) file.DrawWindow(i++);
+        foreach (var file in openFiles.ToArray()) {
+            PushID($"fileWindow{i}");
+            file.DrawWindow(i++);
+            PopID();
+        }
         if (openFiles.Count == 0) activeFile = null;
         if (filePropertiesW) Windows.Properties(ref filePropertiesW, activeFile);
         if (helpW) Windows.Help(ref helpW);
         //openFileDialog.Draw(ImGuiWindowFlags.None);
+        if (demoW) ShowDemoWindow(ref demoW);
+#if DEBUG
+        if (debugW) Windows.Debug(ref debugW);
+#endif
+        EndDisabled();
         DialogManager.Draw();
-        if (demoW) ImGui.ShowDemoWindow(ref demoW);
     } catch (Exception e) {
         lastErr = e;
         Console.WriteLine("Error!!11!!");
         Console.WriteLine(e);
-        ImGui.OpenPopup("Uncaught exception");
+        OpenPopup("Uncaught exception");
     }
     if (GLFW.WindowShouldClose(window) == 1) open = false;
     
-    if (lastErr != null && ImGui.BeginPopupModal("Uncaught exception")) {
-        ImGui.Text(lastErr.GetType().Name);
-        ImGui.Text(lastErr.Message);
-        ImGui.TextDisabled("The app must close now");
-        if (ImGui.Button("Okay...")) {
-            ImGui.CloseCurrentPopup();
+    if (lastErr != null && BeginPopupModal("Uncaught exception")) {
+        Text(lastErr.GetType().Name);
+        Text(lastErr.Message);
+        TextDisabled("The app must close now");
+        if (Button("Okay...")) {
+            CloseCurrentPopup();
             GLFW.SetWindowShouldClose(window, 1);
         }
-        ImGui.EndPopup();
+        EndPopup();
     }
     // UI code end
     
-    ImGui.Render();
+    Render();
 
     GLFW.MakeContextCurrent(window);
-    ImGuiImplOpenGL3.RenderDrawData(ImGui.GetDrawData());
+    ImGuiImplOpenGL3.RenderDrawData(GetDrawData());
 
     if ((io.ConfigFlags & ImGuiConfigFlags.ViewportsEnable) != 0)
     {
-        ImGui.UpdatePlatformWindows();
-        ImGui.RenderPlatformWindowsDefault();
+        UpdatePlatformWindows();
+        RenderPlatformWindowsDefault();
     }
 
     GLFW.MakeContextCurrent(window);
@@ -197,7 +220,7 @@ ImGuiImplOpenGL3.Shutdown();
 ImGuiImplOpenGL3.SetCurrentContext(null);
 ImGuiImplGLFW.Shutdown();
 ImGuiImplGLFW.SetCurrentContext(null);
-ImGui.DestroyContext();
+DestroyContext();
 GL.Dispose();
 
 // Clean up and terminate GLFW
@@ -205,7 +228,15 @@ GLFW.DestroyWindow(window);
 GLFW.Terminate();
 partial class Program {
     public static List<OpenFileInfo> openFiles = [];
-    public static OpenFileInfo? activeFile = null;
+    public static OpenFileInfo? activeFile;
+    public static bool filePropertiesW;
+    public static void OpenFile(string path) {
+        if (openFiles.Count == 0) filePropertiesW = true;
+        openFiles.Add(new OpenFileInfo(path));
+    }
+    public static DialogMessageBox? mbox = null;
+    public static uint DockspaceID;
+    public static SaveFileDialog saveFileDialog;
 }
 
 

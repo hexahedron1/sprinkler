@@ -1,22 +1,27 @@
+using System.Numerics;
 using System.Text.RegularExpressions;
 using Hexa.NET.ImGui;
-
+using Hexa.NET.ImGui.Widgets.Dialogs;
+using static Hexa.NET.ImGui.ImGui;
 namespace Sprinkler;
 
 public class OpenFileInfo {
-    public OpenFileType FileType { get; private set; }
+    public OpenFileType FileType { get; set; }
+    public ModContext? Mod { get; set; }
     public string? Path { get; set; }
-    public bool Saved { get; set; }
+    public bool Saved { get; set; } = true;
     public FileInfo? FInfo { get; set; }
     public string WindowTitle { get; set; }
-    public bool WindowOpen;
+    public bool WindowOpen = true;
     public string Contents = "";
     public bool Modify { get; set; }
+    private bool justCreated = true;
     public OpenFileInfo(string path) {
         Path = path;
         char s = System.IO.Path.PathSeparator;
         FInfo = new FileInfo(path);
         WindowTitle = FInfo.Name;
+        Console.WriteLine($"Opening {FInfo.FullName}");
         if (!FInfo.Exists)
             FileType = OpenFileType.None;
         else if (Regex.IsMatch(FInfo.FullName, $@".*{s}world{s}(\w{{2,}}){s}world_\1\.txt"))
@@ -45,7 +50,8 @@ public class OpenFileInfo {
     public OpenFileInfo(OpenFileType type) {
         FInfo = null;
         WindowTitle = "Untitled";
-        Contents = FileType switch {
+        FileType = type;
+        Contents = type switch {
             OpenFileType.World
                 => """
                    ROOMS
@@ -87,18 +93,76 @@ public class OpenFileInfo {
         };
     }
     public void DrawWindow(int i) {
-        string name = $"{WindowTitle}##{Path ?? i.ToString()}";
-        if (ImGui.Begin(name, ref WindowOpen)) {
-            ImGui.InputTextMultiline("##fileContents", ref Contents, 65535);
-            if (ImGui.IsWindowFocused()) Program.activeFile = this;
+        if (justCreated) {
+            SetNextWindowDockID(Program.DockspaceID);
+            justCreated = false;
         }
-        ImGui.End();
+        if (Begin($"{WindowTitle}##{i}", ref WindowOpen)) {
+            if (!Saved) {
+                TextDisabled("Unsaved");
+            }
+            if (InputTextMultiline("##fileContents", ref Contents, 65535, new Vector2(-float.Epsilon, -float.Epsilon), ImGuiInputTextFlags.AllowTabInput)) {
+                Saved = false;
+            }
+            if (IsWindowFocused()) Program.activeFile = this;
+        }
+        End();
+        if (!WindowOpen) Close();
+        else askedConfirm = false;
+    }
+    private bool askedConfirm;
+    public void Close() {
+        if (!Saved) {
+            if (askedConfirm) return;
+            Program.mbox = new DialogMessageBox("Confirm close", "There are unsaved changes. Save before closing?", DialogMessageBoxType.YesNoCancel);
+            Program.mbox.Show((_, res) => {
+                switch (res) {
+                    case DialogResult.Ok:
+                        Save();
+                        goto case DialogResult.No;
+                    case DialogResult.No:
+                        Program.openFiles.Remove(this);
+                        break;
+                    case DialogResult.None:
+                    case DialogResult.Cancel:
+                    case DialogResult.Failed:
+                    default:
+                        askedConfirm = false;
+                        WindowOpen = true;
+                        break;
+                }
+            });
+            askedConfirm = true;
+            return;
+        }
+        Program.openFiles.Remove(this);
+    }
+    public void SaveAs() {
+        if (FInfo is { DirectoryName: not null }) Program.saveFileDialog.CurrentFolder = FInfo.DirectoryName;
+        Program.saveFileDialog.Show((_, res) => {
+            if (res != DialogResult.Ok) return;
+            FInfo = new FileInfo(System.IO.Path.IsPathFullyQualified(Program.saveFileDialog.SelectedFile)
+                ? Program.saveFileDialog.SelectedFile
+                : System.IO.Path.Join(Program.saveFileDialog.CurrentFolder, Program.saveFileDialog.SelectedFile));
+            Save();
+        });
+    }
+    public void Save() {
+        if (FInfo == null) {
+            SaveAs();  
+            return;
+        } 
+        Console.WriteLine("Saved file");
+        File.WriteAllText(FInfo.FullName, Contents);
+        Saved = true;
     }
 }
-
 public abstract class ContextDependentInfo(OpenFileInfo file) {
     private OpenFileInfo File { get; set; } = file;
 };
+public class ModContext {
+    
+}
 
 public enum OpenFileType {
     None,
