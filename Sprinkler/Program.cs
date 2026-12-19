@@ -1,10 +1,15 @@
-﻿using Hexa.NET.GLFW;
+﻿using System.Collections.Immutable;
+using System.Numerics;
+using Hexa.NET.GLFW;
 using Hexa.NET.ImGui;
 using Hexa.NET.ImGui.Backends.GLFW;
 using Hexa.NET.ImGui.Backends.OpenGL3;
 using Hexa.NET.OpenGL;
 using HexaGen.Runtime;
 using System.Runtime.CompilerServices;
+using Hexa.NET.ImGui.Widgets;
+using Hexa.NET.ImGui.Widgets.Dialogs;
+using Sprinkler;
 using GLFWmonitorPtr = Hexa.NET.GLFW.GLFWmonitorPtr;
 using GLFWwindowPtr = Hexa.NET.GLFW.GLFWwindowPtr;
 
@@ -24,7 +29,7 @@ GLFW.WindowHint(GLFW.GLFW_CONTEXT_VERSION_MINOR, 2);
 GLFW.WindowHint(GLFW.GLFW_OPENGL_PROFILE, GLFW.GLFW_OPENGL_CORE_PROFILE);  // 3.2+ only
 var mon = GLFW.GetPrimaryMonitor();
 float mainScale = ImGuiImplGLFW.GetContentScaleForMonitor(Unsafe.BitCast<GLFWmonitorPtr, Hexa.NET.ImGui.Backends.GLFW.GLFWmonitorPtr>(mon));
-GLFWwindowPtr window = GLFW.CreateWindow((int)(1280 * mainScale), (int)(800 * mainScale), "Template", null, null); // TODO: change the title
+GLFWwindowPtr window = GLFW.CreateWindow((int)(1280 * mainScale), (int)(800 * mainScale), "Sprinkler", null, null);
 if (window.IsNull)
 {
     Console.WriteLine("Failed to create GLFW window.");
@@ -75,20 +80,22 @@ if (!ImGuiImplOpenGL3.Init(glslVersion))
 
 GL GL = new(new BindingsContext(window));
 // Persistent data
-bool demoWindow = false;
-bool unsaved = false;
-string filePath = "";
-bool fileOpen = false;
-bool homeWindow = true;
+bool demoW = false;
+bool prefW = false;
+bool filePropertiesW = false;
+bool helpW = false;
 // Main loop
 Exception? lastErr = null;
-while (GLFW.WindowShouldClose(window) == 0)
-{
+bool open = true;
+OpenFileDialog openFileDialog = new OpenFileDialog {
+    CurrentFolder = Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+    OnlyAllowFilteredExtensions = true,
+};
+openFileDialog.AllowedExtensions.Add(".txt");
+while (open) {
     // Poll for and process events
     GLFW.PollEvents();
-
-    if (GLFW.GetWindowAttrib(window, GLFW.GLFW_ICONIFIED) != 0)
-    {
+    if (GLFW.GetWindowAttrib(window, GLFW.GLFW_ICONIFIED) != 0) {
         ImGuiImplGLFW.Sleep(10);
         continue;
     }
@@ -104,26 +111,58 @@ while (GLFW.WindowShouldClose(window) == 0)
     // UI code here
     try {
         if (ImGui.BeginMainMenuBar()) {
-            if (ImGui.BeginMenu("View")) {
-                if (ImGui.MenuItem("Home")) homeWindow = true;
+            if (ImGui.BeginMenu("File")) {
+                if (ImGui.BeginMenu("New")) {
+                    foreach (var type in Enum.GetValues<OpenFileType>().Where(x => x != OpenFileType.None)) {
+                        if (ImGui.MenuItem(type.ToString())) {
+                            if (openFiles.Count == 0) filePropertiesW = true;
+                            openFiles.Add(new OpenFileInfo(type));
+                        }
+                    }
+                    ImGui.EndMenu();
+                }
+                if (ImGui.MenuItem("Open", "Ctrl+O")) {
+                    openFileDialog.Show();
+                }
+                ImGui.BeginDisabled();
+                if (ImGui.BeginMenu("Open recent", false)) {
+                    ImGui.Text("No recent files found");
+                    ImGui.EndMenu();
+                }
+                ImGui.EndDisabled();
+                if (ImGui.MenuItem("Save", "Ctrl+S"));
+                if (ImGui.MenuItem("Save as...", "Ctrl+Shift+S"));
                 ImGui.Separator();
-                if (ImGui.MenuItem("Dear ImGui demo")) demoWindow = true;
+                if (ImGui.MenuItem("Preferences...")) prefW = true;
+                if (ImGui.MenuItem("Quit", "Ctrl+C")) GLFW.SetWindowShouldClose(window, 1);
+                ImGui.EndMenu();
+            }
+            if (ImGui.BeginMenu("Windows")) {
+                if (ImGui.MenuItem("File properties")) filePropertiesW = true;
+                if (ImGui.MenuItem("Help")) helpW = true;
+                ImGui.Separator();
+                if (ImGui.MenuItem("Dear ImGui demo")) demoW = true;
                 ImGui.EndMenu();
             }
             ImGui.EndMainMenuBar();
         }
-
         ImGui.DockSpaceOverViewport();
-        if (demoWindow) ImGui.ShowDemoWindow(ref demoWindow);
-        if (homeWindow) {
-            ImGui.Begin("Test");
-            ImGui.Text("Hello World!");
-            ImGui.End();
-        }
+        if (prefW) Windows.Preferences(ref prefW);
+        int i = 0;
+        foreach (var file in openFiles) file.DrawWindow(i++);
+        if (openFiles.Count == 0) activeFile = null;
+        if (filePropertiesW) Windows.Properties(ref filePropertiesW, activeFile);
+        if (helpW) Windows.Help(ref helpW);
+        //openFileDialog.Draw(ImGuiWindowFlags.None);
+        DialogManager.Draw();
+        if (demoW) ImGui.ShowDemoWindow(ref demoW);
     } catch (Exception e) {
         lastErr = e;
+        Console.WriteLine("Error!!11!!");
+        Console.WriteLine(e);
         ImGui.OpenPopup("Uncaught exception");
     }
+    if (GLFW.WindowShouldClose(window) == 1) open = false;
     
     if (lastErr != null && ImGui.BeginPopupModal("Uncaught exception")) {
         ImGui.Text(lastErr.GetType().Name);
@@ -164,15 +203,17 @@ GL.Dispose();
 // Clean up and terminate GLFW
 GLFW.DestroyWindow(window);
 GLFW.Terminate();
-
+partial class Program {
+    public static List<OpenFileInfo> openFiles = [];
+    public static OpenFileInfo? activeFile = null;
+}
 
 
 unsafe class BindingsContext : IGLContext
 {
     private GLFWwindowPtr window;
 
-    public BindingsContext(GLFWwindowPtr window)
-    {
+    public BindingsContext(GLFWwindowPtr window) {
         this.window = window;
     }
 
@@ -180,37 +221,29 @@ unsafe class BindingsContext : IGLContext
 
     public bool IsCurrent => GLFW.GetCurrentContext() == window;
 
-    public void Dispose()
-    {
-    }
+    public void Dispose() { }
 
-    public nint GetProcAddress(string procName)
-    {
+    public nint GetProcAddress(string procName) {
         return (nint)GLFW.GetProcAddress(procName);
     }
 
-    public bool IsExtensionSupported(string extensionName)
-    {
+    public bool IsExtensionSupported(string extensionName) {
         return GLFW.ExtensionSupported(extensionName) != 0;
     }
 
-    public void MakeCurrent()
-    {
+    public void MakeCurrent() {
         GLFW.MakeContextCurrent(window);
     }
 
-    public void SwapBuffers()
-    {
+    public void SwapBuffers() {
         GLFW.SwapBuffers(window);
     }
 
-    public void SwapInterval(int interval)
-    {
+    public void SwapInterval(int interval) {
         GLFW.SwapInterval(interval);
     }
 
-    public bool TryGetProcAddress(string procName, out nint procAddress)
-    {
+    public bool TryGetProcAddress(string procName, out nint procAddress) {
         procAddress = (nint)GLFW.GetProcAddress(procName);
         return procAddress != 0;
     }

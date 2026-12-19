@@ -1,0 +1,121 @@
+using Hexa.NET.ImGui;
+using static Hexa.NET.ImGui.ImGui;
+
+namespace Sprinkler;
+
+public static class Windows {
+    public static void Preferences(ref bool open) {
+        if (Begin("Preferences", ref open)) {
+            if (BeginTabBar("prefTabBar")) {
+                if (BeginTabItem("General")) {
+                    Text("Lorem ipsum");
+                    EndTabItem();
+                }
+                if (BeginTabItem("Not general")) {
+                    Text("Lorem ipsum²");
+                    EndTabItem();
+                }
+                EndTabBar();
+            }
+        }
+        End();
+    }
+    public static void Properties(ref bool open, OpenFileInfo? activeFile) {
+        if (Begin("File properties", ref open)) {
+            if (activeFile is not null) {
+                Text(activeFile.WindowTitle);
+                if (BeginCombo("File type", activeFile.FileType.ToString())) {
+                    Button("Hello world");
+                    EndCombo();
+                }
+            } else {
+                Text("No file is focused");
+            }
+        }
+        End();
+    }
+    private static string helpSearch = "";
+    private static string helpSelected = "Home";
+    public static void Help(ref bool open) {
+        if (Begin("Help", ref open)) {
+            if (BeginChild("##tree", ImGuiChildFlags.ResizeX | ImGuiChildFlags.Borders | ImGuiChildFlags.NavFlattened)) {
+                SetNextItemWidth(-float.Epsilon);
+                InputTextWithHint("##treeSearch", "Search...", ref helpSearch, 256);
+                if (Selectable("Home")) helpSelected = "Home";
+                if (TreeNode("Formats")) {
+                    HelpMenuItem("Overview", "Formats/Overview");
+                    HelpMenuItem("World", "Formats/World");
+                    HelpMenuItem("Properties", "Formats/Properties");
+                    HelpMenuItem("Meta properties", "Formats/Meta properties");
+                    HelpMenuItem("Room settings", "Formats/Room settings");
+                    HelpMenuItem("Custom pearls and broadcasts", "Formats/Custom pearls and broadcasts");
+                    HelpMenuItem("Locks", "Formats/Locks");
+                    HelpMenuItem("Dialogue", "Formats/Dialogue");
+                    TreePop();
+                }
+            }
+            EndChild();
+            SameLine();
+            BeginGroup();
+            bool hasContent = !string.IsNullOrWhiteSpace(helpSelected);
+            Text(hasContent ? helpSelected : "Select a topic on the left");
+            if (hasContent) {
+                if (HelpPages.TryGetValue(helpSelected, out var page)) {
+                    Separator();
+                    page();
+                } else TextDisabled("Could not find the page contents for this topic");
+            }
+            EndGroup();
+        }
+        End();
+    }
+    private static void HelpMenuItem(string label, string path) {
+        if (Selectable(label)) helpSelected = path;
+    }
+    private static Dictionary<string, Action> HelpPages = new() {
+        { "Home", () => {
+            TextWrapped("This window should help you through using Sprinkler for all your Rain World modding needs");
+        } },
+        { "Formats/Overview", () => {
+            TextWrapped("Sprinkler is built with editing specific file formats in mind, but can edit any plain text file, albeit without any format-specific utilities.");
+            TextWrapped("Additionally, some formats have a template that is used when creating a new file.");
+            TextWrapped("When you open a file, its format is automatically determined based on its path:");
+            HelpMarker("* is a placeholder for any string; xx is a region acronym", true);
+            if (TextLink("*/world/xx/world_xx.txt")) helpSelected = "Formats/World";
+            if (TextLink("*/world/xx/properties.txt")) helpSelected = "Formats/Properties";
+            if (TextLink("*/world/xx/MetaProperties.txt")) helpSelected = "Formats/MetaProperties";
+            HelpMarker("Custom Region Support feature", true);
+            if (TextLink("*/world/xx-rooms/xx_*_settings.txt")) helpSelected = "Formats/Room settings";
+            SameLine(); TextDisabled("/"); SameLine(); 
+            if (TextLink("*/world/xx/xx_settingstemplate_*.txt")) helpSelected = "Formats/Room settings";
+            if (TextLink("*/CustomPearls.txt")) helpSelected = "Formats/Custom pearls and broadcasts";
+            SameLine(); TextDisabled("/"); SameLine(); 
+            if (TextLink("*/CustomBroadcasts.txt")) helpSelected = "Formats/Custom pearls and broadcasts";
+            HelpMarker("Custom Region Support feature", true);
+            if (TextLink("*/world/gates/locks.txt")) helpSelected = "Formats/Locks";
+            if (TextLink("*/text/text_*/*.txt")) helpSelected = "Formats/Dialogue";
+            HelpMarker("This includes files in at most one subfolder of /text_*/", true);
+            TextWrapped("Refer to each individual page for more info");
+        } },
+        { "Formats/World", () => {
+            TextWrapped("The format used to define region rooms, creature spawns, conditional links and some other things.");
+            TextWrapped("See the modding wiki page for the format itself:");
+            TextLinkOpenURL("https://rainworldmodding.miraheze.org/wiki/World_File_Format", "https://rainworldmodding.miraheze.org/wiki/World_File_Format");
+        } },
+        { "Formats/Properties", () => {} },
+        { "Formats/Meta properties", () => {} },
+        { "Formats/Room settings", () => {} },
+        { "Formats/Custom pearls and broadcasts", () => {} },
+        { "Formats/Locks", () => {} },
+        { "Formats/Dialogue", () => {} }
+    };
+    static void HelpMarker(string text, bool sameLine = false) {
+        if (sameLine) SameLine();
+        TextDisabled("(?)");
+        if (!BeginItemTooltip()) return;
+        PushTextWrapPos(GetFontSize() * 35.0f);
+        TextUnformatted(text);
+        PopTextWrapPos();
+        EndTooltip();
+    }
+}
