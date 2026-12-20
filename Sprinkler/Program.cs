@@ -13,7 +13,7 @@ using static Hexa.NET.ImGui.ImGui;
 
 NativeCallback<GLFWerrorfun> error;
 unsafe {
-    error = new(static (errorCode, desciption) =>
+    error = new NativeCallback<GLFWerrorfun>(static (errorCode, desciption) =>
     {
         Console.WriteLine(Utils.DecodeStringUTF8(desciption));
     });
@@ -86,7 +86,7 @@ bool debugW = false;
 // Main loop
 Exception? lastErr = null;
 bool open = true;
-OpenFileDialog openFileDialog = new OpenFileDialog {
+openFileDialog = new OpenFileDialog {
     CurrentFolder = Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
     OnlyAllowFilteredExtensions = true
 };
@@ -105,7 +105,7 @@ while (open) {
     }
 
     GLFW.MakeContextCurrent(window);
-    GL.ClearColor(1, 0.8f, 0.75f, 1);
+    GL.ClearColor(0.8f, 0.8f, 0.8f, 1);
     GL.Clear(GLClearBufferMask.ColorBufferBit);
 
     ImGuiImplOpenGL3.NewFrame();
@@ -114,24 +114,15 @@ while (open) {
     
     // UI code here
     try {
-        BeginDisabled(mbox is { Shown: true } || openFileDialog.Shown);
+        BeginDisabled(mbox is { Shown: true } || openFileDialog.Shown || saveFileDialog.Shown);
         if (BeginMainMenuBar()) {
             if (BeginMenu("File")) {
                 if (BeginMenu("New")) {
-                    foreach (var type in Enum.GetValues<OpenFileType>().Where(x => x != OpenFileType.None)) {
-                        if (MenuItem(type.ToString())) {
-                            if (openFiles.Count == 0) filePropertiesW = true;
-                            openFiles.Add(new OpenFileInfo(type));
-                        }
-                    }
+                    foreach (var type in Enum.GetValues<OpenFileType>().Where(x => x != OpenFileType.None))
+                        if (MenuItem(type.ToString())) CommonActions.New(type);
                     EndMenu();
                 }
-                if (MenuItem("Open", "Ctrl+O")) {
-                    openFileDialog.Show((_, res) => {
-                        if (res == DialogResult.Ok)
-                            OpenFile(openFileDialog.SelectedFile!);
-                    });
-                }
+                if (MenuItem("Open", "Ctrl+O")) CommonActions.Open();
                 BeginDisabled();
                 if (BeginMenu("Open recent", false)) {
                     Text("No recent files found");
@@ -148,6 +139,10 @@ while (open) {
                 if (MenuItem("Preferences...")) prefW = true;
                 if (MenuItem("Quit", "Ctrl+C")) GLFW.SetWindowShouldClose(window, 1);
                 EndMenu();
+            }
+            if (BeginMenu("Edit")) {
+                if (MenuItem("Find", "Ctrl+F"));
+                if (MenuItem("Replace", "Ctrl+H"));
             }
             if (BeginMenu("Windows")) {
                 if (MenuItem("File properties")) filePropertiesW = true;
@@ -228,6 +223,21 @@ GL.Dispose();
 // Clean up and terminate GLFW
 GLFW.DestroyWindow(window);
 GLFW.Terminate();
+static class CommonActions {
+    public static void New(OpenFileType type) {
+        if (Program.openFiles.Count == 0) {
+            Program.filePropertiesW = true;
+            Program.messageW = true;
+        }
+        Program.openFiles.Add(new OpenFileInfo(type));
+    }
+    public static void Open() {
+        Program.openFileDialog.Show((_, res) => {
+            if (res == DialogResult.Ok && Program.openFileDialog.SelectedFile != null)
+                Program.OpenFile(Program.openFileDialog.SelectedFile);
+        });
+    }
+}
 partial class Program {
     public static List<OpenFileInfo> openFiles = [];
     public static OpenFileInfo? activeFile;
@@ -247,14 +257,7 @@ partial class Program {
 }
 
 
-unsafe class BindingsContext : IGLContext
-{
-    private GLFWwindowPtr window;
-
-    public BindingsContext(GLFWwindowPtr window) {
-        this.window = window;
-    }
-
+unsafe class BindingsContext(GLFWwindowPtr window) : IGLContext {
     public nint Handle => (nint)window.Handle;
 
     public bool IsCurrent => GLFW.GetCurrentContext() == window;
