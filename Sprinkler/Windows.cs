@@ -25,8 +25,16 @@ public static class Windows {
             if (activeFile is not null) {
                 Text(activeFile.WindowTitle);
                 if (BeginCombo("File type", activeFile.FileType.ToString())) {
-                    Button("Hello world");
+                    foreach (var type in Enum.GetValues<OpenFileType>().Where(x => x != OpenFileType.None)) {
+                        if (!Selectable(type.ToString())) continue;
+                        activeFile.FileType = type;
+                        activeFile.AddInfo();
+                    }
                     EndCombo();
+                }
+                if (activeFile.Info != null) {
+                    Separator();
+                    activeFile.Info.DrawInfo();
                 }
             } else {
                 Text("No file is focused");
@@ -128,4 +136,34 @@ public static class Windows {
         End();
     }
 #endif
+    public static void Message(ref bool open, OpenFileInfo? file) {
+        if (Begin("Problems", ref open)) {
+            if (file is not null) {
+                if (BeginTable("MessageTable", 3, ImGuiTableFlags.RowBg | ImGuiTableFlags.Resizable | ImGuiTableFlags.Reorderable)) {
+                    TableSetupColumn("Severity");
+                    TableSetupColumn("Message");
+                    TableSetupColumn("Line");
+                    TableHeadersRow();
+                    foreach (var msg in file.Messages) {
+                        TableNextRow();
+                        TableSetColumnIndex(0);
+                        TextColored(msg.Severity switch {
+                            Sprinkler.Message.MessageSeverity.Warning => new Vector4(1f, 1f, 0f, 1f),
+                            Sprinkler.Message.MessageSeverity.Error => new Vector4(1f, 0f, 0f, 1f),
+                            Sprinkler.Message.MessageSeverity.InternalError => new Vector4(1f, 0f, 1f, 1f),
+                            _ => new Vector4(1f, 1f, 1f, 1f),
+                        }, msg.Severity.ToString());
+                        TableSetColumnIndex(1);
+                        Text(msg.Text);
+                        TableSetColumnIndex(2);
+                        Text((msg.Line+1).ToString());
+                    }
+                    EndTable();
+                }
+            } else {
+                Text("No file is focused");
+            }
+        }
+        End();
+    }
 }

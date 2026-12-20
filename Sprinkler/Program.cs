@@ -151,6 +151,7 @@ while (open) {
             }
             if (BeginMenu("Windows")) {
                 if (MenuItem("File properties")) filePropertiesW = true;
+                if (MenuItem("Problems")) messageW = true;
                 if (MenuItem("Help")) helpW = true;
                 Separator();
 #if DEBUG
@@ -171,6 +172,7 @@ while (open) {
         }
         if (openFiles.Count == 0) activeFile = null;
         if (filePropertiesW) Windows.Properties(ref filePropertiesW, activeFile);
+        if (messageW) Windows.Message(ref messageW, activeFile);
         if (helpW) Windows.Help(ref helpW);
         //openFileDialog.Draw(ImGuiWindowFlags.None);
         if (demoW) ShowDemoWindow(ref demoW);
@@ -230,13 +232,18 @@ partial class Program {
     public static List<OpenFileInfo> openFiles = [];
     public static OpenFileInfo? activeFile;
     public static bool filePropertiesW;
+    public static bool messageW;
     public static void OpenFile(string path) {
-        if (openFiles.Count == 0) filePropertiesW = true;
+        if (openFiles.Count == 0) {
+            filePropertiesW = true;
+            messageW = true;
+        }
         openFiles.Add(new OpenFileInfo(path));
     }
     public static DialogMessageBox? mbox = null;
     public static uint DockspaceID;
     public static SaveFileDialog saveFileDialog;
+    public static OpenFileDialog openFileDialog;
 }
 
 

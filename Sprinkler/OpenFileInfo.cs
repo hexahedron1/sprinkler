@@ -8,6 +8,7 @@ namespace Sprinkler;
 public class OpenFileInfo {
     public OpenFileType FileType { get; set; }
     public ModContext? Mod { get; set; }
+    public IContextDependentInfo? Info;
     public string? Path { get; set; }
     public bool Saved { get; set; } = true;
     public FileInfo? FInfo { get; set; }
@@ -16,12 +17,12 @@ public class OpenFileInfo {
     public string Contents = "";
     public bool Modify { get; set; }
     private bool justCreated = true;
+    public Message[] Messages = [];
     public OpenFileInfo(string path) {
         Path = path;
         char s = System.IO.Path.PathSeparator;
         FInfo = new FileInfo(path);
         WindowTitle = FInfo.Name;
-        Console.WriteLine($"Opening {FInfo.FullName}");
         if (!FInfo.Exists)
             FileType = OpenFileType.None;
         else if (Regex.IsMatch(FInfo.FullName, $@".*{s}world{s}(\w{{2,}}){s}world_\1\.txt"))
@@ -46,6 +47,15 @@ public class OpenFileInfo {
         if (FInfo.Exists) {
             Contents = File.ReadAllText(Path);
         }
+        AddInfo();
+    }
+    public void AddInfo() {
+        Messages = [];
+        Info = FileType switch {
+            OpenFileType.World => new WorldInfo(this),
+            _ => null
+        };
+        if (Info != null) Messages = Info.Refresh();
     }
     public OpenFileInfo(OpenFileType type) {
         FInfo = null;
@@ -91,6 +101,31 @@ public class OpenFileInfo {
             OpenFileType.Dialogue => "0-Untitled",
             _ => ""
         };
+        AddInfo();
+    }
+    private int cursorX;
+    private int cursorY;
+    private Vector2 cursorPos;
+    void DrawMessages(Message[] msgs) {
+        foreach (var msg in msgs) {
+            TextColored(msg.Severity switch {
+                Message.MessageSeverity.Warning => new Vector4(1f, 1f, 0f, 1f),
+                Message.MessageSeverity.Error => new Vector4(1f, 0f, 0f, 1f),
+                Message.MessageSeverity.InternalError => new Vector4(1f, 0f, 1f, 1f),
+                _ => new Vector4(1f, 1f, 1f, 1f),
+            }, msg.Severity switch {
+                Message.MessageSeverity.Warning => "*",
+                Message.MessageSeverity.Error => "!",
+                Message.MessageSeverity.InternalError => "!",
+                _ => ""
+            });
+            SameLine();
+            Text(msg.Text);
+            if (msg.AdditionalInfo == null) continue;
+            Indent();
+            TextDisabled(msg.AdditionalInfo);
+            Unindent();
+        }
     }
     public void DrawWindow(int i) {
         if (justCreated) {
@@ -98,12 +133,128 @@ public class OpenFileInfo {
             justCreated = false;
         }
         if (Begin($"{WindowTitle}##{i}", ref WindowOpen)) {
+            BeginGroup();
+            Text($"({cursorX}, {cursorY})");
+            bool prob = false;
+            if (Messages.Count(x => x.Severity == Message.MessageSeverity.Warning) is var warns and > 0) {
+                SameLine();
+                TextColored(new Vector4(1f, 1f, 0f, 1f), warns.ToString());
+                prob = true;
+            }
+            if (Messages.Count(x => x.Severity == Message.MessageSeverity.Error) is var errs and > 0) {
+                SameLine();
+                TextColored(new Vector4(1f, 0f, 0f, 1f), errs.ToString());
+                prob = true;
+            }
+            if (Messages.Count(x => x.Severity == Message.MessageSeverity.InternalError) is var intErrs and > 0) {
+                SameLine();
+                TextColored(new Vector4(1f, 0f, 1f, 1f), intErrs.ToString());
+                prob = true;
+            }
+            if (!prob) {
+                SameLine();
+                Text("All good");
+            }
+            EndGroup();
+            if (prob && BeginItemTooltip()) {
+                Text("See the Problems window for details");
+                EndTooltip();
+            }
             if (!Saved) {
+                SameLine();
                 TextDisabled("Unsaved");
             }
-            if (InputTextMultiline("##fileContents", ref Contents, 65535, new Vector2(-float.Epsilon, -float.Epsilon), ImGuiInputTextFlags.AllowTabInput)) {
-                Saved = false;
+            int lineCount = Contents.Split('\n').Length;
+            BeginChild("##textFieldWithNumbers");
+            PushStyleVarY(ImGuiStyleVar.ItemSpacing, 0);
+            Spacing();
+            PushStyleVarY(ImGuiStyleVar.CellPadding, 0);
+            if (BeginTable("LineCountTable", 1, ImGuiTableFlags.RowBg | ImGuiTableFlags.NoHostExtendX, new Vector2(7*((int)Math.Floor(Math.Log10(lineCount))+4), -float.Epsilon))) {
+                for (int j = 0; j < lineCount; j++) {
+                    TableNextRow();
+                    TableSetColumnIndex(0);
+                    BeginGroup();
+                    Text((j+1).ToString());
+                    Message[] msgs = Messages.Where(x => x.Line == j).ToArray();
+                    if (msgs.Length > 0) {
+                        if (msgs.Any(x => x.Severity == Message.MessageSeverity.Warning)) {
+                            SameLine(0, 1f);
+                            TextColored(new Vector4(1f, 1f, 0f, 1f), "*");
+                        }
+                        if (msgs.Any(x => x.Severity == Message.MessageSeverity.Error)) {
+                            SameLine(0, 1f);
+                            TextColored(new Vector4(1f, 0f, 0f, 1f), "!");
+                        }
+                        if (msgs.Any(x => x.Severity == Message.MessageSeverity.InternalError)) {
+                            SameLine(0, 1f);
+                            TextColored(new Vector4(1f, 0f, 1f, 1f), "#");
+                        }
+                    }
+                    EndGroup();
+                    if (!BeginItemTooltip()) continue;
+                    DrawMessages(msgs);
+                    EndTooltip();
+                }
+                EndTable();
             }
+            PopStyleVar(2);
+            /*BeginGroup();
+            for (int j = 0; j < lineCount; j++) {
+                Text((j+1).ToString());
+                if (Messages.Where(x => x.Line == j).ToArray() is not { Length: > 0 } msgs) continue;
+                if (msgs.Any(x => x.Severity == Message.MessageSeverity.Warning)) {
+                    SameLine();
+                    TextColored(new Vector4(1f, 1f, 0f, 1f), "*");
+                }
+                if (msgs.Any(x => x.Severity == Message.MessageSeverity.Error)) {
+                    SameLine();
+                    TextColored(new Vector4(1f, 0f, 0f, 1f), "!");
+                }
+                if (msgs.Any(x => x.Severity == Message.MessageSeverity.InternalError)) {
+                    SameLine();
+                    TextColored(new Vector4(1f, 0f, 1f, 1f), "#");
+                }
+            }
+            EndGroup();*/
+            SameLine();
+            cursorPos = GetCursorScreenPos();
+            unsafe {
+                if (InputTextMultiline("##fileContents",
+                        ref Contents, 65535, new Vector2(-float.Epsilon, GetItemRectSize().Y + 6), ImGuiInputTextFlags.AllowTabInput | ImGuiInputTextFlags.CallbackAlways,
+                        x => { 
+                            int cpos = Math.Max(Math.Min(Contents.Length - 1, x->CursorPos), 0);
+                            string sub = Contents[..cpos];
+                            cursorX = cpos - sub.LastIndexOf('\n') - 1;
+                            cursorY = sub.Count(y => y == '\n');
+                            return 0;
+                        }
+                    )) {
+                    Saved = false;
+                    if (Info != null) Messages = Info.Refresh();
+                }
+            }
+            if (Messages.Where(x => x.Line == cursorY).ToArray() is { Length: > 0 } msgsTheSecondOne) {
+                SetNextWindowPos(cursorPos + new Vector2(7*cursorX + 5, GetFontSize()*(cursorY+1)+3));
+                if (Begin("##codeOverlay", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoDocking | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav)) {
+                    string[] compl = Info?.GetCompletion(cursorX, cursorY) ?? [];
+                    if (compl.Length > 0) {
+                        if (BeginListBox("##compListBox", new Vector2(compl.MaxBy(x => x.Length)!.Length * 7, GetFontSize() * 5))) {
+                            Selectable("Selected", true);
+                            Selectable("Not selected", false);
+                            EndListBox();
+                        }
+                        if (Info?.HasCustomUI is true || msgsTheSecondOne.Length > 0)
+                            Separator();
+                    }
+                    if (Info?.HasCustomUI is true) {
+                        if (msgsTheSecondOne.Length > 0)
+                            Separator();
+                    }
+                    DrawMessages(msgsTheSecondOne);
+                }
+                End();
+            }
+            EndChild();
             if (IsWindowFocused()) Program.activeFile = this;
         }
         End();
@@ -157,12 +308,15 @@ public class OpenFileInfo {
         Saved = true;
     }
 }
-public abstract class ContextDependentInfo(OpenFileInfo file) {
-    private OpenFileInfo File { get; set; } = file;
+public interface IContextDependentInfo {
+    public OpenFileInfo File { get; set; }
+    public void DrawInfo();
+    public Message[] Refresh();
+    public string[] GetCompletion(int cx, int cy);
+    public void DrawCustomUI();
+    public bool HasCustomUI { get; protected set; }
 };
-public class ModContext {
-    
-}
+
 
 public enum OpenFileType {
     None,
