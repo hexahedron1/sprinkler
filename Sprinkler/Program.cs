@@ -134,6 +134,7 @@ while (open) {
                 EndDisabled();
                 BeginDisabled(activeFile == null);
                 if (MenuItem("Save as...", "Ctrl+Shift+S")) activeFile!.SaveAs();
+                if (MenuItem("Refresh", "Ctrl+R")) activeFile!.Refresh();
                 EndDisabled();
                 Separator();
                 if (MenuItem("Preferences...")) prefW = true;
@@ -143,6 +144,7 @@ while (open) {
             if (BeginMenu("Edit")) {
                 if (MenuItem("Find", "Ctrl+F"));
                 if (MenuItem("Replace", "Ctrl+H"));
+                EndMenu();
             }
             if (BeginMenu("Windows")) {
                 if (MenuItem("File properties")) filePropertiesW = true;

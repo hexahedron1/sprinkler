@@ -1,3 +1,4 @@
+using System.Numerics;
 using Hexa.NET.ImGui;
 using static Hexa.NET.ImGui.ImGui;
 
@@ -31,6 +32,31 @@ public static class Windows {
                         activeFile.AddInfo();
                     }
                     EndCombo();
+                }
+                if (activeFile.Mod is { FailedToParse: false }) {
+                    Separator();
+                    Text($"Mod: {activeFile.Mod.Name}");
+                    TextDisabled(activeFile.Mod.GUID);
+                    if (activeFile.Mod.Authors.Length == 1) Text($"By {activeFile.Mod.Authors[0]}");
+                    else {
+                        Text("By");
+                        Indent();
+                        foreach (string author in activeFile.Mod.Authors) {
+                            Text(author);
+                        }
+                        Unindent();
+                    }
+                    if (activeFile.Mod.Regions.Count > 0 && CollapsingHeader("Regions")) {
+                        foreach (var region in activeFile.Mod.Regions.Where(region => TreeNode($"{region.Key}: {region.Value.Rooms.Count} rooms / {region.Value.TotalScreens} screens"))) {
+                            if (BeginChild($"##{region.Key}roomlist")) {
+                                foreach ((string name, int cams) in region.Value.Rooms) {
+                                    Text($"{name}: {cams} screens");
+                                }
+                            }
+                            EndChild();
+                            TreePop();
+                        }
+                    }
                 }
                 if (activeFile.Info != null) {
                     Separator();

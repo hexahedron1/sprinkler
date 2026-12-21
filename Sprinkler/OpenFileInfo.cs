@@ -47,7 +47,19 @@ public class OpenFileInfo {
         if (FInfo.Exists) {
             Contents = File.ReadAllText(Path);
         }
+        Refresh();
+    }
+    public void Refresh() {
         AddInfo();
+        if (FInfo?.Directory == null) return;
+        var dir = FInfo.Directory;
+        while (dir.Parent != null) {
+            if (dir.GetFiles().FirstOrDefault(x => x.Name == "modinfo.json") is { } file) {
+                Mod = new ModContext(file);
+                break;
+            }
+            dir = dir.Parent;
+        }
     }
     public void AddInfo() {
         Messages = [];
