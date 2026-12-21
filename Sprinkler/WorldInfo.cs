@@ -101,7 +101,7 @@ public class WorldInfo : IContextDependentInfo {
                     else Connections[i] = other;
                 } else {
                     Connections[i] = null;
-                    if (string.IsNullOrEmpty(ConnectionStrings[i])) msgs.Add(new Message(Message.MessageSeverity.Error, $"Connecting room does not exist in file: {ConnectionStrings[i]}", Line));
+                    if (!string.IsNullOrEmpty(ConnectionStrings[i])) msgs.Add(new Message(Message.MessageSeverity.Error, $"Connecting room does not exist in file: {ConnectionStrings[i]}", Line));
                 }
             }
             return msgs.ToArray();
