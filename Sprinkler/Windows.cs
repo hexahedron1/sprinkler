@@ -33,28 +33,33 @@ public static class Windows {
                     }
                     EndCombo();
                 }
-                if (activeFile.Mod is { FailedToParse: false }) {
-                    Separator();
-                    Text($"Mod: {activeFile.Mod.Name}");
-                    TextDisabled(activeFile.Mod.GUID);
-                    if (activeFile.Mod.Authors.Length == 1) Text($"By {activeFile.Mod.Authors[0]}");
-                    else {
-                        Text("By");
-                        Indent();
-                        foreach (string author in activeFile.Mod.Authors) {
-                            Text(author);
-                        }
-                        Unindent();
-                    }
-                    if (activeFile.Mod.Regions.Count > 0 && CollapsingHeader("Regions")) {
-                        foreach (var region in activeFile.Mod.Regions.Where(region => TreeNode($"{region.Key}: {region.Value.Rooms.Count} rooms / {region.Value.TotalScreens} screens"))) {
-                            if (BeginChild($"##{region.Key}roomlist")) {
-                                foreach ((string name, int cams) in region.Value.Rooms) {
-                                    Text($"{name}: {cams} screens");
-                                }
+                if (activeFile.Mod != null) {
+                    if (activeFile.Mod.FailedToParse && activeFile.Mod.ParseError != null) {
+                        Separator();
+                        Program.DrawErrorMessage(activeFile.Mod.ParseError, "Mod context");
+                    } else {
+                        Separator();
+                        Text($"Mod: {activeFile.Mod.Name}");
+                        TextDisabled(activeFile.Mod.GUID);
+                        if (activeFile.Mod.Authors.Length == 1) Text($"By {activeFile.Mod.Authors[0]}");
+                        else {
+                            Text("By");
+                            Indent();
+                            foreach (string author in activeFile.Mod.Authors) {
+                                Text(author);
                             }
-                            EndChild();
-                            TreePop();
+                            Unindent();
+                        }
+                        if (activeFile.Mod.Regions.Count > 0 && CollapsingHeader("Regions")) {
+                            foreach (var region in activeFile.Mod.Regions.Where(region => TreeNode($"{region.Key}: {region.Value.Rooms.Count} rooms / {region.Value.TotalScreens} screens"))) {
+                                if (BeginChild($"##{region.Key}roomlist")) {
+                                    foreach ((string name, int cams) in region.Value.Rooms) {
+                                        Text($"{name}: {cams} screens");
+                                    }
+                                }
+                                EndChild();
+                                TreePop();
+                            }
                         }
                     }
                 }

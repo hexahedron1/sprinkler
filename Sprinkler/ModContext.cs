@@ -8,42 +8,52 @@ public class ModContext {
     public string Name { get; set; }
     public string[] Authors { get; set; }
     public bool FailedToParse { get; set; }
+    public Exception? ParseError { get; set; }
     public Dictionary<string, Region> Regions { get; } = [];
     public ModContext(FileInfo modinfo) {
-        if (!modinfo.Exists) {
+        try {
+            if (!modinfo.Exists) {
+                GUID = "";
+                Name = "";
+                Authors = [];
+                FailedToParse = true;
+                return;
+            }
+            var template = new {
+                id = "id",
+                name = "name",
+                version = "version",
+                authors = "",
+                description = "",
+                tags = Array.Empty<string>(),
+                requirements = Array.Empty<string>(),
+                requirement_names = Array.Empty<string>(),
+                checksum_override_version = false
+            };
+            var bobject = JsonConvert.DeserializeAnonymousType(File.ReadAllText(modinfo.FullName), template);
+            if (bobject == null) {
+                GUID = "";
+                Name = "";
+                Authors = [];
+                FailedToParse = true;
+            } else {
+                GUID = bobject.id;
+                Name = bobject.name;
+                Authors = Regex.Split(bobject.authors, "<LINE>");
+            }
+            // the next LINQ expression are brought to you by capitalized world folders
+            if (modinfo.Directory?.GetDirectories().FirstOrDefault(x => string.Equals(x.Name, "world", StringComparison.OrdinalIgnoreCase)) is not { } worldfolder) return;
+            var world = new DirectoryInfo(worldfolder.FullName).GetDirectories();
+            foreach (var dir in world) {
+                if (!dir.Name.EndsWith("-rooms") && world.Any(x => x.Name == dir.Name + "-rooms"))
+                    Regions.Add(dir.Name.ToUpper(), new Region(dir));
+            }
+        } catch (Exception e) {
+            ParseError = e;
+            FailedToParse = true;
             GUID = "";
             Name = "";
             Authors = [];
-            FailedToParse = true;
-            return;
-        }
-        var template = new {
-            id = "id",
-            name = "name",
-            version = "version",
-            authors = "",
-            description = "",
-            tags = Array.Empty<string>(),
-            requirements = Array.Empty<string>(),
-            requirement_names = Array.Empty<string>(),
-            checksum_override_version = false
-        };
-        var bobject = JsonConvert.DeserializeAnonymousType(File.ReadAllText(modinfo.FullName), template);
-        if (bobject == null) {
-            GUID = "";
-            Name = "";
-            Authors = [];
-            FailedToParse = true;
-        } else {
-            GUID = bobject.id;
-            Name = bobject.name;
-            Authors = Regex.Split(bobject.authors, "<LINE>");
-        }
-        if (modinfo.Directory == null) return;
-        var world = new DirectoryInfo(Path.Join(modinfo.DirectoryName, "world")).GetDirectories();
-        foreach (var dir in world) {
-            if (!dir.Name.EndsWith("-rooms") && world.Any(x => x.Name == dir.Name+"-rooms"))
-                Regions.Add(dir.Name.ToUpper(), new Region(dir));
         }
     }
     public class Region {

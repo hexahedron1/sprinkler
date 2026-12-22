@@ -256,6 +256,17 @@ partial class Program {
     public static uint DockspaceID;
     public static SaveFileDialog saveFileDialog;
     public static OpenFileDialog openFileDialog;
+    public static void DrawErrorMessage(Exception e, string cause) {
+        PushStyleColor(ImGuiCol.ChildBg, new Vector4(1f, 0.25f, 0.25f, 0.15f));
+        PushStyleColor(ImGuiCol.Border, new Vector4(1f, 0.43f, 0.5f, 0.5f));
+        if (BeginChild($"##errorMessage{e.GetHashCode()}", ImGuiChildFlags.Borders | ImGuiChildFlags.AutoResizeY)) {
+            TextDisabled($"From {cause}");
+            Text($"Whoops! There be uncaught {e.GetType().Name}: {e.Message}");
+            Text("Report this to the developer pretty please");
+        }
+        EndChild();
+        PopStyleColor(2);
+    }
 }
 
 
