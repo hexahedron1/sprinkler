@@ -1,4 +1,5 @@
-﻿using System.Runtime.CompilerServices;
+﻿using System.Numerics;
+using System.Runtime.CompilerServices;
 using Hexa.NET.GLFW;
 using Hexa.NET.ImGui;
 using Hexa.NET.ImGui.Backends.GLFW;
@@ -90,7 +91,6 @@ openFileDialog = new OpenFileDialog {
     CurrentFolder = Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
     OnlyAllowFilteredExtensions = true
 };
-openFileDialog.AllowedExtensions.Add(".txt");
 saveFileDialog = new SaveFileDialog {
     CurrentFolder = Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
     OnlyAllowFilteredExtensions = true
@@ -234,6 +234,8 @@ static class CommonActions {
         Program.openFiles.Add(new OpenFileInfo(type));
     }
     public static void Open() {
+        Program.openFileDialog.AllowedExtensions.Clear();
+        Program.openFileDialog.AllowedExtensions.Add(".txt");
         Program.openFileDialog.Show((_, res) => {
             if (res == DialogResult.Ok && Program.openFileDialog.SelectedFile != null)
                 Program.OpenFile(Program.openFileDialog.SelectedFile);
