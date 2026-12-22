@@ -167,15 +167,22 @@ public static class Windows {
         End();
     }
 #endif
+    public static bool warnings = true;
+    public static bool errors = true;
     public static void Message(ref bool open, OpenFileInfo? file) {
         if (Begin("Problems", ref open)) {
             if (file is not null) {
+                Checkbox($"Warnings: {file.Messages.Count(x => x.Severity == Sprinkler.Message.MessageSeverity.Warning)}", ref warnings);
+                SameLine();
+                Checkbox($"Errors: {file.Messages.Count(x => x.Severity == Sprinkler.Message.MessageSeverity.Error)}", ref errors);
                 if (BeginTable("MessageTable", 3, ImGuiTableFlags.RowBg | ImGuiTableFlags.Resizable | ImGuiTableFlags.Reorderable)) {
                     TableSetupColumn("Severity");
                     TableSetupColumn("Message");
                     TableSetupColumn("Line");
                     TableHeadersRow();
                     foreach (var msg in file.Messages) {
+                        if (msg.Severity == Sprinkler.Message.MessageSeverity.Warning && !warnings
+                            || msg.Severity == Sprinkler.Message.MessageSeverity.Error && !errors) continue;
                         TableNextRow();
                         TableSetColumnIndex(0);
                         TextColored(msg.Severity switch {

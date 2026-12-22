@@ -189,11 +189,11 @@ public class OpenFileInfo {
                     Text((j+1).ToString());
                     Message[] msgs = Messages.Where(x => x.Line == j).ToArray();
                     if (msgs.Length > 0) {
-                        if (msgs.Any(x => x.Severity == Message.MessageSeverity.Warning)) {
+                        if (Windows.warnings && msgs.Any(x => x.Severity == Message.MessageSeverity.Warning)) {
                             SameLine(0, 1f);
                             TextColored(new Vector4(1f, 1f, 0f, 1f), "*");
                         }
-                        if (msgs.Any(x => x.Severity == Message.MessageSeverity.Error)) {
+                        if (Windows.errors && msgs.Any(x => x.Severity == Message.MessageSeverity.Error)) {
                             SameLine(0, 1f);
                             TextColored(new Vector4(1f, 0f, 0f, 1f), "!");
                         }
