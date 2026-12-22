@@ -117,6 +117,14 @@ public class WorldInfo : IContextDependentInfo {
                     room = null;
                     return [new Message(Message.MessageSeverity.Error, string.IsNullOrWhiteSpace(name) ? "Empty room name" : $"Invalid room name: {name}", line)];
                 }
+                string acr = name.Split('_')[0];
+                Console.WriteLine(acr);
+                if (world.File.Mod != null) {
+                    if (world.File.Mod.Regions.Any(x => x.Key == acr.ToUpper())
+                        && world.File.Mod.Regions.FirstOrDefault(x => x.Key == acr.ToUpper())
+                            .Value.Rooms.All(x => x.name != name.ToUpper()))
+                        msgs.Add(new Message(Message.MessageSeverity.Warning, "Room does not exist in region files", line));
+                }
                 if (split.Length < 2) {
                     room = null;
                     return [new Message(Message.MessageSeverity.Error, "Missing room connections", line)];
